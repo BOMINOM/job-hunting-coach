@@ -914,6 +914,8 @@
   @container cheat (max-width:570px) { .cf-board { grid-template-columns:minmax(0,1fr); grid-template-areas:"intro" "reminders" "core" "role" "questions"; gap:10px; } .cf-panel { padding:11px; } .cf-list { min-height:76px; } }
   @supports not (container-type:inline-size) { @media(max-width:1150px) { .cf-board { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"intro reminders" "core core" "role questions"; } } @media(max-width:740px) { .cf-board { grid-template-columns:minmax(0,1fr); grid-template-areas:"intro" "reminders" "core" "role" "questions"; } } }
 
+
+.rich-editor,.rich-display{white-space:normal;overflow-x:auto}.rich-editor img,.rich-display img{max-width:100%;height:auto;display:block;margin:12px 0}.rich-editor li>p,.rich-display li>p{margin:0}.rich-toolbar{align-items:center;gap:6px;flex-wrap:wrap}.rich-toolbar .rich-tool{height:32px;min-width:32px;border:1px solid #dce2f4;border-radius:7px;background:#fff;color:#53647b;padding:0 8px;font-size:13px}.rich-toolbar .rich-tool:hover{background:#eeeaff;border-color:#bdb0ed}.rich-toolbar input[type=color]{width:32px;padding:4px}.rich-toolbar select{width:auto;max-width:94px}
 </style>
 <style>
 [hidden]{display:none!important}#sbAuthGate{position:fixed;inset:0;z-index:100000;background:linear-gradient(145deg,#eef2ff,#f8fafc);display:grid;place-items:center;padding:24px;overflow:auto}
@@ -3498,129 +3500,41 @@ function richPlain(v){
   return result.trim();
 }
 function richEscape(v){ return esc(String(v||'')).replace(/\n/g,'<br>'); }
-function sanitizeRichHTML(input){
-  const source=document.createElement('div'); source.innerHTML=String(input||'');
-  const out=document.createElement('div');
-  const blocks=new Set(['h1','h2','h3','h4','h5','h6','p','div','li','blockquote','pre','tr']);
-  const allowed=new Set(['strong','em','span','b','i','u','s','del','mark','a','code','font','sub','sup']);
-  const ignored=new Set(['script','style','iframe','object','embed','svg','form','input','button','textarea','select','meta','link']);
-  const headingSizes={h1:22,h2:20,h3:18,h4:16,h5:15,h6:14};
-  const endsWithBreak=parent=>{
-    let last=parent.lastChild;
-    while(last&&last.lastChild) last=last.lastChild;
-    return !!last && (last.nodeName==='BR'||(last.nodeType===Node.TEXT_NODE&&/\n$/.test(last.nodeValue||'')));
-  };
-  // Browsers can put the first line directly in the editor and subsequent
-  // lines in <div> blocks. A block then needs a break *before* it as well.
-  const appendChildren=(from,to)=>{
-    Array.from(from.childNodes).forEach(child=>{
-      if(child.nodeType===Node.ELEMENT_NODE&&blocks.has(child.tagName.toLowerCase())&&to.hasChildNodes()&&!endsWithBreak(to)){
-        to.appendChild(document.createElement('br'));
-      }
-      to.appendChild(copy(child));
-    });
-  };
-  const copy=node=>{
-    if(node.nodeType===Node.TEXT_NODE) return document.createTextNode(node.nodeValue||'');
-    if(node.nodeType!==Node.ELEMENT_NODE) return document.createTextNode('');
-    const tag=node.tagName.toLowerCase();
-    if(ignored.has(tag)) return document.createDocumentFragment();
-    if(tag==='br'||tag==='hr') return document.createElement('br');
-    const name=!allowed.has(tag)?'span':tag==='font'?'span':tag==='b'?'strong':tag==='i'?'em':tag==='del'?'s':tag;
-    const clean=document.createElement(name);
-    const color=(node.style.color||node.getAttribute('color')||'').trim();
-    if(/^#[0-9a-f]{3,8}$/i.test(color)||/^rgba?\([\d.,%\s]+\)$/i.test(color)) clean.style.color=color;
-    const bg=(node.style.backgroundColor||'').trim();
-    if(/^#[0-9a-f]{3,8}$/i.test(bg)||/^rgba?\([\d.,%\s]+\)$/i.test(bg)) clean.style.backgroundColor=bg;
-    const size=(node.style.fontSize||'').trim();
-    if(/^\d+(?:\.\d+)?px$/i.test(size)) clean.style.fontSize=Math.max(9,Math.min(48,parseFloat(size)))+'px';
-    else if(/^\d+(?:\.\d+)?pt$/i.test(size)) clean.style.fontSize=Math.max(9,Math.min(48,Math.round(parseFloat(size)*4/3)))+'px';
-    else if(/^\d+(?:\.\d+)?(?:em|rem|%)$/i.test(size)) clean.style.fontSize=size;
-    else if(headingSizes[tag]) clean.style.fontSize=headingSizes[tag]+'px';
-    if(/^(bold|[6-9]00)$/i.test(node.style.fontWeight)) clean.style.fontWeight='bold';
-    else if(headingSizes[tag] && node.style.fontWeight!=='normal') clean.style.fontWeight='bold';
-    if(node.style.fontStyle==='italic') clean.style.fontStyle='italic';
-    if(/underline|line-through/.test(node.style.textDecorationLine)) clean.style.textDecoration=node.style.textDecorationLine;
-    if(tag==='a'){
-      const href=node.getAttribute('href')||'';
-      if(/^(https?:\/\/|mailto:)/i.test(href)) { clean.setAttribute('href',href); clean.setAttribute('target','_blank'); clean.setAttribute('rel','noopener noreferrer'); }
-    }
-    if(tag==='li'){
-      const list=node.parentElement;
-      if(list&&list.tagName==='OL'){
-        const start=Number(list.getAttribute('start'))||1;
-        const index=Array.from(list.children).filter(el=>el.tagName==='LI').indexOf(node);
-        clean.appendChild(document.createTextNode((start+index)+'. '));
-      }else clean.appendChild(document.createTextNode('• '));
-    }
-    appendChildren(node,clean);
-    if(blocks.has(tag)){
-      const fragment=document.createDocumentFragment();
-      // A blank contenteditable line is usually <div><br></div>: it represents
-      // one line break, not two. Keep repeated blank lines from separate blocks.
-      const onlyBreak=clean.childNodes.length===1 && clean.firstChild.nodeName==='BR';
-      if(!clean.hasChildNodes()||onlyBreak){ fragment.appendChild(document.createElement('br')); return fragment; }
-      let last=clean.lastChild;
-      while(last&&last.lastChild) last=last.lastChild;
-      if(clean.style.length||clean.hasAttributes()) fragment.appendChild(clean);
-      else while(clean.firstChild) fragment.appendChild(clean.firstChild);
-      if(!last||last.nodeName!=='BR') fragment.appendChild(document.createElement('br'));
-      return fragment;
-    }
-    if(!allowed.has(tag)&&!clean.style.length&&!clean.hasAttributes()){
-      const fragment=document.createDocumentFragment();
-      while(clean.firstChild) fragment.appendChild(clean.firstChild);
-      return fragment;
-    }
-    return clean;
-  };
-  appendChildren(source,out);
-  // Each <br> is an intentional line break. Collapsing consecutive breaks here
-  // erased the empty lines the user added before saving and reopening an item.
-  return out.innerHTML;
-}
+const richAllowed=new Set('p div span font h1 h2 h3 h4 h5 h6 strong b em i u s del mark sub sup br hr ul ol li table thead tbody tfoot tr th td caption colgroup col blockquote pre code a img'.split(' '));
+const richBlocked=new Set('script style iframe object embed svg math form input button textarea select link meta base'.split(' '));
+function sanitizeRichHTML(html){const doc=new DOMParser().parseFromString(html,'text/html'),out=document.createElement('div');function copy(n){if(n.nodeType===3)return document.createTextNode(n.textContent);if(n.nodeType!==1||richBlocked.has(n.localName))return document.createDocumentFragment();const tag=n.localName;if(tag==='img'&&richValidPath(n.getAttribute('data-rich-path'))){const img=document.createElement('img');img.setAttribute('data-rich-path',n.getAttribute('data-rich-path'));img.alt=n.getAttribute('alt')||'经历图片';return img;}if(!richAllowed.has(tag)){const f=document.createDocumentFragment();n.childNodes.forEach(c=>f.append(copy(c)));return f;}if(tag==='img'&&!/^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(n.getAttribute('src')||'')){const t=document.createElement('p');t.textContent='[外部图片未保存：请复制图片本身或上传图片]';return t;}const e=document.createElement(tag==='font'?'span':tag);if(tag==='font'){const sizes=[0,10,13,16,18,24,32,48],size=Number(n.getAttribute('size'));if(sizes[size])e.style.fontSize=sizes[size]+'px';const color=n.getAttribute('color');if(color&&/^#[a-f0-9]{3,8}$/i.test(color))e.style.color=color;}if(tag==='img'){e.src=n.getAttribute('src');e.alt=n.getAttribute('alt')||'粘贴的图片';}if(tag==='a'&&/^https?:\/\//i.test(n.getAttribute('href')||'')){e.href=n.getAttribute('href');e.target='_blank';e.rel='noopener noreferrer';}for(const k of ['colspan','rowspan','start','value','span'])if(n.hasAttribute(k)&&/^\d{1,3}$/.test(n.getAttribute(k)))e.setAttribute(k,n.getAttribute(k));for(const k of ['color','backgroundColor','fontWeight','fontStyle','textDecoration','textAlign','fontSize','lineHeight','letterSpacing']){const v=n.style[k];if(v&&!/url|expression|var\(/i.test(v)){if(k==='fontSize'){if(/^[0-9.]+(px|pt|em|rem|%)$/.test(v))e.style[k]=v;}else e.style[k]=v;}}n.childNodes.forEach(c=>e.append(copy(c)));return e;}doc.body.childNodes.forEach(n=>out.append(copy(n)));return out.innerHTML;}
+
 function richContent(html, plain){ return html?sanitizeRichHTML(html):richEscape(plain); }
 function richEditorMarkup(id, html, plain, placeholder){ return `<div class="rich-editor-wrap"><div class="rich-toolbar" onmousedown="event.preventDefault()" data-editor="${id}"></div><div id="${id}" class="rich-editor" contenteditable="true" onpaste="richPaste(event)" data-placeholder="${esc(placeholder||'输入内容')}">${richContent(html,plain)}</div></div>`; }
+const richSelections=new Map();
+document.addEventListener('selectionchange',()=>{const s=getSelection();if(!s.rangeCount)return;const n=s.anchorNode,e=(n?.nodeType===1?n:n?.parentElement)?.closest('.rich-editor');if(e?.id)richSelections.set(e.id,s.getRangeAt(0).cloneRange());});
+function richRestore(id){const e=$(id);if(!e)return;e.focus({preventScroll:true});const r=richSelections.get(id);if(r&&e.contains(r.commonAncestorContainer)){const s=getSelection();s.removeAllRanges();s.addRange(r);}return e;}
+function richCommand(id,cmd,value=null){if(!richRestore(id))return;document.execCommand(cmd,false,value);}
+function richResize(id,delta){const e=richRestore(id),s=getSelection();if(!e||!s.rangeCount||!e.contains(s.anchorNode))return;const n=s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement;richSetSize(id,Math.max(10,Math.min(48,parseFloat(getComputedStyle(n).fontSize)+delta)));}
+function richSetSize(id,size){const e=richRestore(id);if(!e)return;document.execCommand('fontSize',false,'7');e.querySelectorAll('font[size="7"]').forEach(n=>{n.removeAttribute('size');n.style.fontSize=size+'px';});}
 function renderRichToolbars(scope=document){
-  scope.querySelectorAll('.rich-toolbar[data-editor]').forEach(bar=>{
-    if(bar.dataset.ready) return; bar.dataset.ready='1'; const id=bar.dataset.editor;
-    const target=$(id); if(target && !target.hasAttribute('onpaste')) target.addEventListener('paste',richPaste);
-    bar.innerHTML=`<button type="button" class="rich-tool" title="切换加粗" onmousedown="event.preventDefault()" onclick="richApply('${id}','bold')">B</button><button type="button" class="rich-tool" title="切换斜体" onmousedown="event.preventDefault()" onclick="richApply('${id}','italic')"><i>I</i></button><button type="button" class="rich-tool" onmousedown="event.preventDefault()" onclick="richApply('${id}','size','12px')">A−</button><button type="button" class="rich-tool" onmousedown="event.preventDefault()" onclick="richApply('${id}','size','16px')">A+</button><button type="button" class="rich-tool color-red" onmousedown="event.preventDefault()" onclick="richApply('${id}','color','#d85263')">●</button><button type="button" class="rich-tool color-blue" onmousedown="event.preventDefault()" onclick="richApply('${id}','color','#4f78cf')">●</button><button type="button" class="rich-tool color-green" onmousedown="event.preventDefault()" onclick="richApply('${id}','color','#388c74')">●</button><button type="button" class="rich-tool color-purple" onmousedown="event.preventDefault()" onclick="richApply('${id}','color','#7456ca')">●</button><button type="button" class="rich-tool" title="清除所选文字的全部格式" onmousedown="event.preventDefault()" onclick="richApply('${id}','clear')">清除格式</button>`;
-  });
+ scope.querySelectorAll('.rich-toolbar[data-editor]').forEach(bar=>{if(bar.dataset.ready)return;bar.dataset.ready='1';const id=bar.dataset.editor,e=$(id);bar.removeAttribute('onmousedown');bar.onmousedown=ev=>{if(ev.target.closest('button'))ev.preventDefault();};if(e&&!e.hasAttribute('onpaste'))e.addEventListener('paste',richPaste);
+ const button=(label,title,fn)=>{const b=document.createElement('button');b.type='button';b.className='rich-tool';b.textContent=label;b.title=title;b.setAttribute('aria-label',title);b.onclick=fn;bar.append(b);return b;};bar.replaceChildren();
+ [['B','加粗','bold'],['I','斜体','italic'],['U','下划线','underline']].forEach(([l,t,c])=>button(l,t,()=>richCommand(id,c)));button('A−','缩小字号',()=>richResize(id,-2));button('A+','放大字号',()=>richResize(id,2));
+ const select=(label,options,fn)=>{const el=document.createElement('select');el.className='rich-tool';el.title=label;el.setAttribute('aria-label',label);el.add(new Option(label,''));options.forEach(([t,v])=>el.add(new Option(t,v)));el.onchange=()=>{if(el.value)fn(el.value);el.value='';};bar.append(el);};select('字号',[12,14,16,18,20,24,28,32].map(n=>[n,n]),n=>richSetSize(id,n));
+ ['#d85263','#4f78cf','#388c74','#7456ca'].forEach((c,i)=>{const b=button('●',['红色','蓝色','绿色','紫色'][i],()=>richCommand(id,'foreColor',c));b.style.color=c;});
+ const color=document.createElement('input');color.type='color';color.value='#29263d';color.title='自定义文字颜色';color.setAttribute('aria-label',color.title);color.className='rich-tool';color.oninput=()=>richCommand(id,'foreColor',color.value);bar.append(color);
+ select('¶ 段落',[['正文','p'],['标题','h2'],['小标题','h3']],v=>richCommand(id,'formatBlock',v));[['☷','项目列表','insertUnorderedList'],['1≡','编号列表','insertOrderedList'],['☰','左对齐','justifyLeft'],['≡','居中','justifyCenter'],['↶','撤销','undo'],['↷','重做','redo'],['清除格式','清除选中文字格式','removeFormat']].forEach(([l,t,c])=>button(l,t,()=>richCommand(id,c)));
+ button('▧','插入图片',()=>{const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp,image/gif';input.multiple=true;input.onchange=()=>richImages(id,[...input.files]);input.click();});
+ });
 }
-function richApply(id, kind, value){
-  const editor=$(id), sel=window.getSelection(); if(!editor||!sel||!sel.rangeCount) return toast('请先选中需要设置格式的文字');
-  const range=sel.getRangeAt(0); if(range.collapsed || !editor.contains(range.commonAncestorContainer)) return toast('请先在文本框中选中需要设置格式的文字');
-  if(kind==='clear'){
-    const chars=text=>String(text||'').replace(/\s/g,'');
-    const allText=editor.innerText||editor.textContent||'';
-    if(chars(allText)&&chars(range.toString())===chars(allText)){
-      const plain=richPlain(editor.innerHTML);
-      editor.replaceChildren(document.createTextNode(plain));
-      editor.focus({preventScroll:true});
-      const next=document.createRange(); next.selectNodeContents(editor); sel.removeAllRanges(); sel.addRange(next);
-      return;
-    }
-  }
-  if(kind==='bold'||kind==='italic'||kind==='clear'){
-    const block=range.startContainer.nodeType===Node.ELEMENT_NODE?range.startContainer:range.startContainer.parentElement;
-    const heading=kind==='clear'&&block&&block.closest('h1,h2,h3,h4,h5,h6');
-    editor.focus();
-    document.execCommand(kind==='clear'?'removeFormat':kind, false, null);
-    if(heading&&editor.contains(heading)) document.execCommand('formatBlock',false,'p');
-    return;
-  }
-  const node=document.createElement(kind==='bold'?'strong':kind==='italic'?'em':'span');
-  if(kind==='color') node.style.color=value; if(kind==='size') node.style.fontSize=value;
-  node.appendChild(range.extractContents()); range.insertNode(node); sel.removeAllRanges(); const next=document.createRange(); next.selectNodeContents(node); sel.addRange(next); editor.focus();
-}
-function richPaste(event){
-  const html=event.clipboardData && event.clipboardData.getData('text/html');
-  if(!html) return;
-  event.preventDefault();
-  document.execCommand('insertHTML',false,sanitizeRichHTML(html));
-}
-function getRichEditor(id){ const el=$(id); return el?sanitizeRichHTML(el.innerHTML):''; }
+const RICH_BUCKET='ajhc-private-images';
+const richImageURLs=new Map();
+function richValidPath(path){return /^[0-9a-f-]{36}\/prod\/[0-9a-f-]{36}\.(webp|png|jpeg|gif)$/i.test(path||'');}
+async function richSignedImage(path){const cloud=window.AJHCCloud;if(!cloud?.active||!richValidPath(path)||path.split('/')[0]!==cloud.user?.id)throw Error('请登录图片所属账号');const cached=richImageURLs.get(path);if(cached&&cached.until>Date.now())return cached.url;const r=await cloud.api('/storage/v1/object/sign/'+RICH_BUCKET+'/'+path,{method:'POST',body:JSON.stringify({expiresIn:3600})});const raw=r.signedURL||r.signedUrl;if(!raw)throw Error('图片授权失败');const url=raw.startsWith('http')?raw:cloud.url+'/storage/v1'+raw;if(new URL(url).origin!==new URL(cloud.url).origin)throw Error('图片地址无效');richImageURLs.set(path,{url,until:Date.now()+3000000});return url;}
+async function richHydrateImages(){for(const img of document.querySelectorAll('img[data-rich-path]')){const path=img.dataset.richPath;if(img.dataset.loading==='1'||Number(img.dataset.retryAt||0)>Date.now())continue;const cloud=window.AJHCCloud;if(!cloud?.active||path.split('/')[0]!==cloud.user?.id){img.removeAttribute('src');continue;}const cached=richImageURLs.get(path);if(cached?.until>Date.now()&&img.getAttribute('src')===cached.url)continue;img.dataset.loading='1';try{const url=await richSignedImage(path);if(img.isConnected&&cloud.active&&path.split('/')[0]===cloud.user?.id)img.src=url;}catch(e){img.alt='图片暂未加载：'+e.message;img.dataset.retryAt=Date.now()+30000;}finally{delete img.dataset.loading;}}}
+let richHydrateTimer;new MutationObserver(()=>{clearTimeout(richHydrateTimer);richHydrateTimer=setTimeout(richHydrateImages,100);}).observe(document.documentElement,{childList:true,subtree:true});setInterval(richHydrateImages,60000);
+async function richPrepareImage(file){if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type))throw Error('仅支持 PNG、JPG、WebP、GIF');if(file.size>15*1024*1024)throw Error('原图请小于 15 MB');if(file.type==='image/gif'){if(file.size>2*1024*1024)throw Error('GIF 请小于 2 MB');return {blob:file,ext:'gif'};}const bitmap=await createImageBitmap(file);try{const scale=Math.min(1,2000/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);let blob;for(const quality of [.9,.8,.7]){blob=await new Promise(r=>canvas.toBlob(r,'image/webp',quality));if(!blob)throw Error('图片压缩失败');if(blob.size<=500*1024)break;}if(blob.size>2*1024*1024)throw Error('压缩后图片仍超过 2 MB，请缩小后上传');return {blob,ext:blob.type==='image/webp'?'webp':'png'};}finally{bitmap.close();}}
+async function richUploadImage(file){const cloud=window.AJHCCloud;if(!cloud?.active)throw Error('请先登录 Supabase');const uid=cloud.user.id,{blob,ext}=await richPrepareImage(file),path=uid+'/prod/'+crypto.randomUUID()+'.'+ext;await cloud.api('/storage/v1/object/'+RICH_BUCKET+'/'+path,{method:'POST',headers:{'Content-Type':blob.type,'x-upsert':'false'},body:blob});if(cloud.user?.id!==uid||!cloud.active)throw Error('账号已变化');await richSignedImage(path);return path;}
+async function richImages(id,files){const e=$(id);if(!e)return;e.dataset.imagePending=String(Number(e.dataset.imagePending||0)+1);try{for(const file of files){const path=await richUploadImage(file);if(!e.isConnected)throw Error('编辑器已关闭；图片未插入');richRestore(id);document.execCommand('insertHTML',false,'<p><img data-rich-path="'+path+'" alt="经历图片"></p>');}await richHydrateImages();toast('图片已保存到私有文件存储，请保存正文');}catch(err){toast('图片上传未完成：'+err.message+'。请检查私有图片桶及权限配置后重试。');}finally{e.dataset.imagePending=String(Number(e.dataset.imagePending)-1);}}
+async function richPaste(event){const e=event.currentTarget,data=event.clipboardData;if(!data)return;event.preventDefault();const html=data.getData('text/html'),files=[...data.files].filter(f=>f.type.startsWith('image/'));if(!html){if(files.length)return richImages(e.id,files);richRestore(e.id);document.execCommand('insertHTML',false,richEscape(data.getData('text/plain')));return;}e.dataset.imagePending=String(Number(e.dataset.imagePending||0)+1);try{const holder=document.createElement('div');holder.innerHTML=sanitizeRichHTML(html);for(const img of holder.querySelectorAll('img[src^="data:image/"]')){const blob=await(await fetch(img.src)).blob();const path=await richUploadImage(blob);img.removeAttribute('src');img.dataset.richPath=path;}if(!e.isConnected)throw Error('编辑器已关闭');richRestore(e.id);document.execCommand('insertHTML',false,holder.innerHTML);richHydrateImages();}catch(err){toast('粘贴未完成：'+err.message+'。原编辑内容未覆盖，请重试。');}finally{e.dataset.imagePending=String(Number(e.dataset.imagePending)-1);}}
+
+function getRichEditor(id){ const el=$(id); if(Number(el?.dataset.imagePending||0)>0){toast('图片正在读取，请稍后保存');throw new Error('图片尚未读取完成');}return el?sanitizeRichHTML(el.innerHTML):''; }
 function setRichEditor(id, html, plain){ const el=$(id); if(el) el.innerHTML=richContent(html,plain); }
 
 /* ============ 行为面试题库 ============ */
