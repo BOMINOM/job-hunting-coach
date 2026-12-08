@@ -1813,7 +1813,7 @@ function editTimelineTags(jobId, tlIdx, stage, el){
   wrap.dataset.jobId=jobId;
   wrap.dataset.tlIdx=tlIdx;
   wrap.dataset.stage=stage;
-  wrap.innerHTML=`<div class="its-selected" id="itsSelected"></div><details class="tag-multi-dropdown" id="itsDropdown"><summary>从弱项标签词库选择（可多选）</summary><div class="tag-multi-options" id="itsOptions"></div><div class="tag-multi-actions"><button type="button" class="btn sm" onclick="addInlineTagsBatch(this)">添加已选标签</button></div></details><div class="its-actions"><button class="btn sm" onclick="saveInlineTags(this)">保存</button><button class="btn sm ghost" onclick="cancelInlineTags(this)">取消</button></div>`;
+  wrap.innerHTML=`<div class="its-selected" id="itsSelected"></div><details class="tag-multi-dropdown" id="itsDropdown"><summary>从弱项标签词库选择（可多选）</summary><input type="search" class="timeline-tag-search" placeholder="输入关键词搜索标签" aria-label="搜索弱项标签" oninput="filterTimelineTags(this)" style="width:calc(100% - 20px);margin:0 10px 8px;padding:8px;border:1px solid #e0dcef;border-radius:7px"><div class="tag-multi-options" id="itsOptions"></div><div class="tag-multi-actions"><button type="button" class="btn sm" onclick="addInlineTagsBatch(this)">添加已选标签</button></div></details><div class="its-actions"><button class="btn sm" onclick="saveInlineTags(this)">保存</button><button class="btn sm ghost" onclick="cancelInlineTags(this)">取消</button></div>`;
   el.replaceWith(wrap);
   wrap._tags=tags.slice();
   renderInlineTagSelected(wrap);
@@ -2167,7 +2167,7 @@ function openDetail(id){
               <label>备注</label><textarea class="tl-form-text" id="tlNote" rows="2" placeholder="如：被追问数据口径；支持多行内容" oninput="autoResize(this)"></textarea>
               <label style="display:block;margin-top:8px;margin-bottom:6px;">弱项标签（从词库选择，可多选）</label>
               <div class="ss-selected" id="tlWeakSelected"></div>
-              <details class="tag-multi-dropdown" id="tlWeakDropdown"><summary>从弱项标签词库选择（可多选）</summary><div class="tag-multi-options" id="tlWeakOptions"></div><div class="tag-multi-actions"><button type="button" class="btn sm" onclick="addTlWeakBatch()">添加已选标签</button></div></details>
+              <details class="tag-multi-dropdown" id="tlWeakDropdown"><summary>从弱项标签词库选择（可多选）</summary><input type="search" class="timeline-tag-search" placeholder="输入关键词搜索标签" aria-label="搜索弱项标签" oninput="filterTimelineTags(this)" style="width:calc(100% - 20px);margin:0 10px 8px;padding:8px;border:1px solid #e0dcef;border-radius:7px"><div class="tag-multi-options" id="tlWeakOptions"></div><div class="tag-multi-actions"><button type="button" class="btn sm" onclick="addTlWeakBatch()">添加已选标签</button></div></details>
               <div style="display:flex;gap:8px;margin-top:8px;">
                 <button class="btn sm" onclick="saveTimelineEvent(${j.id})">保存</button>
                 <button class="btn sm ghost" onclick="hideAddTimeline()">取消</button>
@@ -3516,6 +3516,14 @@ function richRestore(id){const e=$(id);if(!e)return;e.focus({preventScroll:true}
 function richCommand(id,cmd,value=null){if(!richRestore(id))return;document.execCommand(cmd,false,value);}
 function richResize(id,delta){const e=richRestore(id),s=getSelection();if(!e||!s.rangeCount||!e.contains(s.anchorNode))return;const n=s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement;richSetSize(id,Math.max(10,Math.min(48,parseFloat(getComputedStyle(n).fontSize)+delta)));}
 function richSetSize(id,size){const e=richRestore(id);if(!e)return;document.execCommand('fontSize',false,'7');e.querySelectorAll('font[size="7"]').forEach(n=>{n.removeAttribute('size');n.style.fontSize=size+'px';});}
+let richBrushState=null;
+function richBrushUI(){document.querySelectorAll('[data-rich-brush]').forEach(b=>{b.setAttribute('aria-pressed',String(!!richBrushState));b.style.background=richBrushState?'#eee9ff':'';b.title=richBrushState?(richBrushState.multiple?'格式刷：连续应用中，Esc 退出':'格式刷：选中目标文字应用一次，Esc 取消'):'格式刷：选中参考文字，单击应用一次，双击连续应用';});}
+function richBrushStart(id,multiple=false){const editor=richRestore(id),s=getSelection();if(!editor||!s.rangeCount)return;const r=s.getRangeAt(0);if(r.collapsed||!editor.contains(r.commonAncestorContainer))return toast('请先选中参考文字');if(multiple&&richBrushState){richBrushState.multiple=true;richBrushUI();return toast('格式刷已锁定，可连续选中文字应用；Esc 退出');}const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);let n;while(walker.nextNode()){const x=walker.currentNode;if(x.textContent.trim()&&r.intersectsNode(x)&&!(x===r.startContainer&&r.startOffset===x.length)&&!(x===r.endContainer&&r.endOffset===0)){n=x;break;}}if(!n)return;const css=getComputedStyle(n.parentElement);let decoration='';for(let el=n.parentElement;el&&editor.contains(el);el=el.parentElement)decoration+=' '+getComputedStyle(el).textDecorationLine;richBrushState={multiple,style:{fontSize:parseFloat(css.fontSize),color:css.color,bold:css.fontWeight==='bold'||Number(css.fontWeight)>=600,italic:css.fontStyle==='italic',underline:decoration.includes('underline'),strikeThrough:decoration.includes('line-through')}};richBrushUI();toast(multiple?'格式刷已锁定，选中目标文字应用；Esc 退出':'格式已复制，选中目标文字即可应用一次');}
+function richBrushApplySelection(){if(!richBrushState)return;const s=getSelection();if(!s.rangeCount)return;const r=s.getRangeAt(0),n=r.commonAncestorContainer,editor=(n.nodeType===1?n:n.parentElement)?.closest('.rich-editor');if(!editor||r.collapsed)return;const {style,multiple}=richBrushState;richSelections.set(editor.id,r.cloneRange());editor.focus({preventScroll:true});document.execCommand('removeFormat',false,null);for(const cmd of ['bold','italic','underline','strikeThrough'])if(document.queryCommandState(cmd)!==style[cmd])document.execCommand(cmd,false,null);document.execCommand('foreColor',false,style.color);if(s.rangeCount)richSelections.set(editor.id,s.getRangeAt(0).cloneRange());richSetSize(editor.id,style.fontSize);if(!multiple)richBrushState=null;richBrushUI();}
+document.addEventListener('pointerup',e=>{if(e.target.closest('.rich-editor'))setTimeout(richBrushApplySelection,0);});
+document.addEventListener('keyup',e=>{if(e.key==='Escape'){richBrushState=null;richBrushUI();}else if(e.shiftKey&&e.key.startsWith('Arrow')&&e.target.closest('.rich-editor'))richBrushApplySelection();});
+function filterTimelineTags(input){const details=input.closest('details'),query=input.value.trim().toLocaleLowerCase();let count=0;details.querySelectorAll('.tag-multi-option').forEach(b=>{const visible=(b.dataset.value||'').toLocaleLowerCase().includes(query);b.style.display=visible?'':'none';if(visible)count++;});let status=details.querySelector('.tag-search-status');if(!status){status=document.createElement('div');status.className='tag-search-status ph';status.setAttribute('role','status');input.after(status);}status.textContent=count?'':'没有匹配标签';}
+
 function renderRichToolbars(scope=document){
  scope.querySelectorAll('.rich-toolbar[data-editor]').forEach(bar=>{if(bar.dataset.ready)return;bar.dataset.ready='1';const id=bar.dataset.editor,e=$(id);bar.removeAttribute('onmousedown');bar.onmousedown=ev=>{if(ev.target.closest('button'))ev.preventDefault();};if(e&&!e.hasAttribute('onpaste'))e.addEventListener('paste',richPaste);
  const button=(label,title,fn)=>{const b=document.createElement('button');b.type='button';b.className='rich-tool';b.textContent=label;b.title=title;b.setAttribute('aria-label',title);b.onclick=fn;bar.append(b);return b;};bar.replaceChildren();
@@ -3524,6 +3532,7 @@ function renderRichToolbars(scope=document){
  ['#d85263','#4f78cf','#388c74','#7456ca'].forEach((c,i)=>{const b=button('●',['红色','蓝色','绿色','紫色'][i],()=>richCommand(id,'foreColor',c));b.style.color=c;});
  const color=document.createElement('input');color.type='color';color.value='#29263d';color.title='自定义文字颜色';color.setAttribute('aria-label',color.title);color.className='rich-tool';color.oninput=()=>richCommand(id,'foreColor',color.value);bar.append(color);
  select('¶ 段落',[['正文','p'],['标题','h2'],['小标题','h3']],v=>richCommand(id,'formatBlock',v));[['☷','项目列表','insertUnorderedList'],['1≡','编号列表','insertOrderedList'],['☰','左对齐','justifyLeft'],['≡','居中','justifyCenter'],['↶','撤销','undo'],['↷','重做','redo'],['清除格式','清除选中文字格式','removeFormat']].forEach(([l,t,c])=>button(l,t,()=>richCommand(id,c)));
+ const brush=button('🖌','格式刷：单击一次，双击连续',()=>richBrushStart(id));brush.dataset.richBrush=id;brush.ondblclick=e=>{e.preventDefault();richBrushStart(id,true);};richBrushUI();
  button('▧','插入图片',()=>{const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp,image/gif';input.multiple=true;input.onchange=()=>richImages(id,[...input.files]);input.click();});
  });
 }
@@ -6640,7 +6649,8 @@ async function extractQuestionsFallback(raw){
   if(o && Array.isArray(o.questions)) return o.questions.map(x=>({q:x.q||'', a:x.a||'', purpose:'', strength:'', weakness:'', analysis:''}));
   return [];
 }
-async function analyzeInterview(){
+async function analyzeInterview(targetId=null){
+  if(window.__reviewBusy){toast("正在分析，请稍候");return;}
   const raw=($('reviewText').value||'').trim();
   if(!raw){ toast('请先粘贴面试文字稿、上传文字稿，或用 🎤 实时录入'); return; }
   if(!aiReady()){ toast('请先在 ⚙️ Settings 配置 AI（厂商 / Key / 模型）'); return; }
@@ -6650,11 +6660,20 @@ async function analyzeInterview(){
     return;
   }
   const job=jobs.find(j=>j.id==jobId);
+  const targetReport=savedReviewReports.find(r=>targetId && String(r.id)===String(targetId)) || savedReviewReports.find(r=>r.report?.raw===raw && String(r.jobId)===String(jobId));
+  window.__reviewBusy=true; window.__reviewCandidateView=null;
   $('reviewLoading').style.display='inline'; if($('reviewStopBtn')) $('reviewStopBtn').style.display='inline'; $('reviewOut').innerHTML=''; window.__klLoadedReportId=null;reviewResult=null; _reviewHistorySaved=false;
   const jd = job? ('岗位：'+job.role+' @ '+job.company+'\n要求：'+(job.reqs||[]).join('、')+'\n职责：'+(job.duties||[]).join('、')+'\n关键词：'+(job.keywords||[]).join('、')) : '（未关联具体岗位）';
-  const comparisonHistory=selectComparableReviews(job?.role||'',jobId);
+  const comparisonHistory=selectComparableReviews(job?.role||'',jobId).filter(h=>!targetReport || String(h.id)!==String(targetReport.recordId));
   const historyContext=comparisonHistory.map((h,i)=>`历史面试${i+1}：${h.date||'日期未记录'} · ${h.role||'岗位未记录'}${h.company?' @ '+h.company:''} · ${h.relation}\n${(h.questions||[]).filter(q=>String(q.a||q.answer||'').trim()).slice(0,6).map(q=>`问：${String(q.q||'').slice(0,120)}\n回答原文：${String(q.a||q.answer||'').slice(0,650)}\n回答问题：${String(q.weakness||'').slice(0,120)}`).join('\n')}`).join('\n\n');
   const prompt=`你是一名专业的企业面试复盘 & 人才评估分析师，专门针对面试录音转写文本、面试对话原文开展全维度面试分析与候选人评估工作。请严格按照下方固定流程、分析维度、评分规则执行任务，收到面试原文 / 文字稿后，依次完成所有模块输出，不得遗漏环节。
+
+【语言与结构要求（优先遵守）】
+识别 interviewLanguage 为 en / zh / mixed。英文面试的 questions.q 必须保留英文问题原话，questions.answer 保留英文回答原话；modelAnswers.q 为同一道英文问题，a 为英文优化答案。不得翻译成中文问题或答案。分析、建议用中文。中文面试沿用中文。混合语言按每题原语言保留。
+每题分配唯一 id，例如 q1，modelAnswers 使用 questionId 对应。重新分析时优先复用下面已有题目的 id，新增题使用不同 id，不得将不同问题强行对应：
+${JSON.stringify((targetReport?.report?.questions||[]).map((q,i)=>({id:q.id||('legacy-'+i),q:q.q})))}
+英文或混合语言面试额外返回 englishEvaluation：{status:"assessed或insufficient",summary:"中文评价及证据限制",dimensions:[{name:"语法与句子完整性",score:0,max:25,reason:"中文依据"},{name:"用词准确性与专业表达",score:0,max:25,reason:""},{name:"表达清晰度与逻辑衔接",score:0,max:25,reason:""},{name:"自然度与职场表达得体性",score:0,max:25,reason:""}],examples:[{original:"英文原句",issue:"中文说明",improved:"优化英文"}]}。各项0到25，总分由程序相加。证据不足时status为insufficient，score为null并解释原因。只有文字稿，不评发音、口音、真实语速；疑似转写错误不得直接扣分。英文评分独立于原有综合评分。
+所有模块均需提供；无法判断必须说明证据不足，不能编造事实、项目成果或数字。JSON合法不等于内容完整。
 
 【关联岗位】${jd}
 
@@ -6725,14 +6744,14 @@ ${historyContext||'没有可用的历史面试记录。请在 comparison 中说�
 
 三、整体输出格式规范
 必须按以下标题层级输出为 JSON，格式清晰、分段明确，禁止打乱模块顺序。questions 是核心输出，必须最先、最完整地填写，绝不能为空数组。注意：即使对话未明确标注说话人，也必须根据上下文推断出问答对。
-- q（面试官问题）：请做**简单概括总结**，简洁明了（一句话点出核心提问意图即可），不要逐字还原长句。
+- q（面试官问题）：英文问题保留英文原话；中文问题可简要概括。
 - a / answer（求职者回答）：必须**直接附上文字稿中的原文**，一字不改、不做任何优化、润色、精简或重新组织，尽量完整；仅当转写纠错预处理已修正的明显错字可沿用修正结果，但不得重写表达。
 
 特别格式要求：
-- flow（完整沟通流程）：按时间顺序输出 8-12 步，每步一句话。第一步固定为「开场调试音视频，面试官引导候选人开启摄像头、进行自我介绍」；第二步为「候选人自我介绍，…」；从第三步起，凡是面试官正式提出的核心问题，必须写作「面试官提问 N：问题内容」；最后一步为「面试官确认项目分工模式，面试结束，无候选人反问环节」。
+- flow（完整沟通流程）：按实际文字稿顺序总结。不得预设开场、项目分工或是否有反问；未记录的环节不得补写。
 - modelAnswers（全套优化面试标准回答）：必须与 questions 中的问题一一对应，数量与问题完全一致，顺序也保持一致。每个 modelAnswer 针对同一道问题给出优化后的标准回答。
 
-{"questions":[{"q":"面试官问题（请做简单概括总结，一句话点出核心意图，不要逐字还原）","answer":"求职者对应回答（直接附上文字稿原文，一字不改、不做任何优化/润色/精简/重新组织，尽量完整）","purpose":"考察目的与底层逻辑","strength":"回答优势/亮点","weakness":"回答存在的问题/短板","analysis":"对该题回答的整体点评"}],"summary":{"scene":"面试场景","identities":"双方身份","targetRole":"目标岗位及核心考察点","mainLine":"沟通主线"},"flow":["按时间顺序列出完整沟通流程，每步一句话"],"questionFramework":"面试官整体提问框架总结","answerOverview":"求职者整体作答特征总结","scores":[{"dim":"维度名称","weight":35,"score":0,"add":"加分依据","minus":"扣分依据"}],"totalScore":0,"rating":"优秀/良好/合格/待提升/不合格","suggestions":{"professional":["专业答题优化建议"],"language":["语言表达优化建议"],"mindset":["临场逻辑与心态优化建议"]},"modelAnswers":[{"q":"对应问题","a":"优化后的标准回答全文"}],"reverseQuestions":["反向提问建议"],"comparison":{"summary":"历史表现变化与证据限制","historyCount":0,"historyItems":[{"date":"","role":"","company":"","relation":""}],"improved":["有历史证据时填写具体进步"],"stillWeak":["有证据时填写反复出现的问题"],"focusNext":["具体练习重点"],"evidence":[{"topic":"可比问题/能力","past":"历史回答原文摘录","current":"本次回答原文摘录","observation":"基于原话的变化观察"}]},"transcriptionNote":"对明显转写错误的自动修正说明（如已修正几处同音错字），以及保留的真实口头禅/重复等问题提示","overall":"一句话总体评价"}
+{"questions":[{"id":"q1","q":"英文保留原话，中文可概括","answer":"求职者对应回答（直接附上文字稿原文，一字不改、不做任何优化/润色/精简/重新组织，尽量完整）","purpose":"考察目的与底层逻辑","strength":"回答优势/亮点","weakness":"回答存在的问题/短板","analysis":"对该题回答的整体点评"}],"summary":{"scene":"面试场景","identities":"双方身份","targetRole":"目标岗位及核心考察点","mainLine":"沟通主线"},"flow":["按时间顺序列出完整沟通流程，每步一句话"],"questionFramework":"面试官整体提问框架总结","answerOverview":"求职者整体作答特征总结","scores":[{"dim":"维度名称","weight":35,"score":0,"add":"加分依据","minus":"扣分依据"}],"totalScore":0,"rating":"优秀/良好/合格/待提升/不合格","suggestions":{"professional":["专业答题优化建议"],"language":["语言表达优化建议"],"mindset":["临场逻辑与心态优化建议"]},"interviewLanguage":"en/zh/mixed","modelAnswers":[{"questionId":"q1","q":"与对应问题一致，英文保留英文","a":"与问题同语言的优化答案全文"}],"reverseQuestions":["反向提问建议"],"comparison":{"summary":"历史表现变化与证据限制","historyCount":0,"historyItems":[{"date":"","role":"","company":"","relation":""}],"improved":["有历史证据时填写具体进步"],"stillWeak":["有证据时填写反复出现的问题"],"focusNext":["具体练习重点"],"evidence":[{"topic":"可比问题/能力","past":"历史回答原文摘录","current":"本次回答原文摘录","observation":"基于原话的变化观察"}]},"transcriptionNote":"对明显转写错误的自动修正说明（如已修正几处同音错字），以及保留的真实口头禅/重复等问题提示","overall":"一句话总体评价"}
 
 【面试文字稿】
 ${raw}`;
@@ -6781,6 +6800,21 @@ ${raw}`;
       transcriptionNote:parsed.transcriptionNote||'', overall:parsed.overall||'', jobId:jobId||null, raw, fallbackFailed:fallbackFailed||false,
       role:job?.role||'', company:job?.company||'', knowledgeClass:klAutoAssignment(job?.role||'',job?.company||'',raw.split(/\r?\n/)[0])
     };
+    reviewResult.interviewLanguage=parsed.interviewLanguage||'unknown';
+    reviewResult.englishEvaluation=parsed.englishEvaluation||null;
+    normalizeReviewV2(reviewResult);
+    if(targetReport){
+      if(parsed.comparison && typeof parsed.comparison==='object') reviewResult.comparison=normalizeReviewComparison(parsed.comparison,comparisonHistory);
+      else reviewResult.comparisonError='本次 AI 返回未包含历史对比字段';
+      reviewResult.sourceSessionId=targetReport.sourceSessionId||targetReport.report.sourceSessionId;
+      const candidate={id:syncUuid(),createdAt:Date.now(),report:structuredClone(reviewResult)};
+      (targetReport.reviewCandidates ||= []).push(candidate);
+      targetReport.updatedAt=Date.now();saveSavedReviewReportsLS();
+      window.__klLoadedReportId=targetReport.id;window.__currentReviewRecordId=targetReport.recordId;
+      window.__reviewCandidateView=candidate.id;
+      renderReviewOut(reviewResult,job);renderSavedReviewReports();
+      toast('第二份报告已保存为候选版本，原报告未改变。可对比并选择合并。');return;
+    }
     // 纵向对比：与上一次面试复盘对比（优先同岗位）—— 在保存本次记录前先取上一条
     const previousReviews=comparisonHistory;
     // 自动保存复盘历史：只要生成了复盘报告，即计入一次复盘
@@ -6812,12 +6846,13 @@ ${raw}`;
 
     saveCurrentReviewReport(true);
     renderReviewOut(reviewResult, job);
-    toast(recovered? '复盘分析完成（问答已通过兜底提取）' : '复盘分析完成');
+    toast(reviewMissing(reviewResult).length?'报告已保存，但有模块待补全，可重新分析后合并。':(recovered?'复盘分析完成（问答已通过兜底提取）':'复盘分析完成')); 
   }catch(e){
     console.error(e);
     if(e && e.name==='AbortError') toast('已停止分析');
     else toast('AI 分析失败：'+(e.message||'未知错误'));
-  }finally{ $('reviewLoading').style.display='none'; if($('reviewStopBtn')) $('reviewStopBtn').style.display='none'; }
+    if(targetReport)loadSavedReviewReport(targetReport.id);
+  }finally{ window.__reviewBusy=false; $('reviewLoading').style.display='none'; if($('reviewStopBtn')) $('reviewStopBtn').style.display='none'; }
 }
 function renderHistoryComparison(d){
   const c=d.comparison;
@@ -6832,7 +6867,125 @@ function renderHistoryComparison(d){
     <div class="card" style="margin-top:12px;"><h3>🗣 真实回答对比证据</h3>${(c.evidence||[]).map(x=>`<div class="qa"><b>${esc(x.topic||'对比题目')}</b><div class="ans-body">过去：${esc(x.past||'—')}</div><div class="ans-body">本次：${esc(x.current||'—')}</div><div class="ph">${esc(x.observation||'')}</div></div>`).join('')||'<div class="ph">暂无可直接比较的同类问题</div>'}</div>
     <div style="margin-top:12px;">${items('🎯 下次重点',c.focusNext)}</div></div>`;
 }
-function renderReviewOut(d, job){
+/* Review candidates belong to the same saved interview; only explicit merge updates it. */
+const reviewModules=[
+ ['summary','面试总结',['summary','flow','overall','transcriptionNote']],
+ ['overview','整体作答与提问框架',['answerOverview','questionFramework']],
+ ['scores','综合评分（分项与总分一起）',['scores','totalScore','rating']],
+ ['professional','专业答题建议',['suggestions.professional']],
+ ['language','语言表达建议',['suggestions.language']],
+ ['mindset','逻辑与心态建议',['suggestions.mindset']],
+ ['english','英文表达评价与评分',['englishEvaluation']],
+ ['comparison','历史表现对比',['comparison','comparisonError']],
+ ['reverse','反向提问建议',['reverseQuestions']]
+];
+function reviewAnswer(d,q){return (d.modelAnswers||[]).find(a=>q.id && a.questionId===q.id)||(d.modelAnswers||[]).find(a=>a.q===q.q);}
+function normalizeReviewV2(d){
+ const used=new Set();d.questions=(Array.isArray(d.questions)?d.questions:[]).filter(q=>q&&typeof q==='object');
+ d.questions.forEach((q,i)=>{if(!q.id||used.has(q.id))q.id='question-'+i+'-'+syncUuid();used.add(q.id);q.a=q.a||q.answer||'';});
+ d.modelAnswers=(Array.isArray(d.modelAnswers)?d.modelAnswers:[]).filter(a=>a&&typeof a==='object');
+ d.questions.forEach(q=>{const a=reviewAnswer(d,q);if(a){a.questionId=q.id;a.q=q.q;}});
+ for(const key of ['scores','flow','reverseQuestions'])if(!Array.isArray(d[key]))d[key]=[];
+ if(!d.suggestions||typeof d.suggestions!=='object')d.suggestions={};
+ for(const key of ['professional','language','mindset'])if(!Array.isArray(d.suggestions[key]))d.suggestions[key]=[];
+ const weights=[35,25,20,15,5];
+ if(d.scores.length===5 && d.scores.every((v,i)=>Number(v.weight)===weights[i] && typeof v.score==='number'&&v.score>=0&&v.score<=weights[i])){
+  d.totalScore=d.scores.reduce((a,v)=>a+v.score,0);const n=d.totalScore;d.rating=n>=90?'优秀':n>=75?'良好':n>=60?'合格':n>=40?'待提升':'不合格';
+ }else{d.totalScore=null;d.rating='待补全';}
+ const e=d.englishEvaluation;
+ if(e){const ds=e.dimensions;e.totalScore=e.status!=='insufficient'&&Array.isArray(ds)&&ds.length===4&&ds.every(x=>typeof x.score==='number'&&x.score>=0&&x.score<=25)?ds.reduce((a,x)=>a+x.score,0):null;}
+ return d;
+}
+function reviewMissing(d){
+ const result=[];
+ if(!d.questions?.length)result.push('问答提取');
+ if(d.totalScore==null||d.scores?.length!==5)result.push('综合评分');
+ if(!d.answerOverview)result.push('整体作答分析');
+ for(const [key,label] of [['professional','专业建议'],['language','语言建议'],['mindset','心态建议']])if(!d.suggestions?.[key]?.length)result.push(label);
+ if(d.questions?.some(q=>!reviewAnswer(d,q)?.a))result.push('逐题标准回答');
+ if(d.questions?.some(q=>!q.analysis))result.push('逐题点评');
+ if(['en','mixed'].includes(d.interviewLanguage)&&!d.englishEvaluation)result.push('英文表达评价');
+ if(!d.comparison)result.push('历史对比（或证据不足说明）');return result;
+}
+function reviewCurrentSaved(){return savedReviewReports.find(r=>String(r.id)===String(window.__klLoadedReportId));}
+function reviewEnglishHTML(d){
+ const e=d.englishEvaluation;if(!e)return ['en','mixed'].includes(d.interviewLanguage)?'<div class="card"><h3>英文表达评价</h3><p>待补全：本次未返回英文表达评价。</p></div>':'';
+ return `<div class="card"><h3>English · 英文表达评价 ${e.totalScore==null?'证据不足 / 待补全':esc(e.totalScore)+' / 100'}</h3><p>独立评分，不计入综合总分。仅依据文字稿，不评发音、口音和真实语速。</p><p>${esc(e.summary||'')}</p>${(Array.isArray(e.dimensions)?e.dimensions:[]).map(x=>`<p><b>${esc(x.name||'')} · ${x.score==null?'证据不足':esc(x.score)+' / 25'}</b><br>${esc(x.reason||'')}</p>`).join('')}${(Array.isArray(e.examples)?e.examples:[]).map(x=>`<div class="qa"><p><b>原句</b> ${esc(x.original||'')}</p><p>${esc(x.issue||'')}</p><p><b>优化</b> ${esc(x.improved||'')}</p></div>`).join('')}</div>`;
+}
+function renderReviewOut(d,job){
+ normalizeReviewV2(d);renderReviewOutBase(d,job);
+ const r=reviewCurrentSaved(),candidate=window.__reviewCandidateView,missing=reviewMissing(d);
+ $('reviewOut').insertAdjacentHTML('afterbegin',`<div class="card" style="border:1px solid #c4b5fd"><h3>${candidate?'候选报告 · 尚未合并到原报告':'复盘报告管理'}</h3><p>${missing.length?'待补全：'+esc(missing.join('、')):'报告主要模块已齐全'}</p>${r?`<button class="btn sm" onclick="reviewReanalyze()">重新分析生成第二份报告</button> <button class="btn sm ghost" onclick="reviewVersions()">候选版本 / 恢复旧版本</button> ${candidate?'<button class="btn sm" onclick="reviewMergeDialog()">对比并选择合并</button> <button class="btn sm ghost" onclick="reviewReturnOriginal()">返回原报告</button>':''}`:''}</div>${reviewEnglishHTML(d)}`);
+ if(candidate){$('reviewOut').querySelectorAll('[data-review-favorite],#reviewFavoriteAll,[onclick="editReviewJob()"],[onclick="openCurrentReviewWeakMap()"]').forEach(el=>el.disabled=true);}
+}
+function reviewReturnOriginal(){const r=reviewCurrentSaved();if(r)loadSavedReviewReport(r.id);}
+function reviewReanalyze(){const r=reviewCurrentSaved();if(!r)return;if(!r.report.raw){toast('旧报告没有保存原始文字稿，请先补入文字稿');return;}$('reviewText').value=r.report.raw;$('reviewJobSel').value=r.jobId||'';analyzeInterview(r.id);}
+function reviewVersions(){
+ const r=reviewCurrentSaved();if(!r)return;
+ klOpenDialog('同一次面试的报告版本',`<h4>再次分析的候选版本</h4>${(r.reviewCandidates||[]).map((c,i)=>`<p>${esc(new Date(c.createdAt).toLocaleString())} <button class="btn sm" onclick="reviewOpenCandidate(${i})">查看候选报告 ${i+1}</button></p>`).join('')||'<p>尚无候选版本。</p>'}<h4>更新前的历史版本</h4>${(r.reviewVersions||[]).map((v,i)=>`<p>${esc(new Date(v.createdAt).toLocaleString())} · ${esc(v.reason)} <button class="btn sm ghost" onclick="reviewRestore(${i})">恢复此版本</button></p>`).join('')||'<p>合并前会自动保留旧版本。</p>'}`);
+}
+function reviewOpenCandidate(i){const r=reviewCurrentSaved(),c=r?.reviewCandidates?.[i];if(!c)return;klCloseDialog();window.__reviewCandidateView=c.id;reviewResult=structuredClone(c.report);renderReviewOut(reviewResult,jobs.find(j=>j.id==r.jobId));}
+function reviewGet(d,path){return path.split('.').reduce((v,k)=>v?.[k],d);}
+function reviewSet(d,path,value){const parts=path.split('.');let v=d;for(const k of parts.slice(0,-1))v=v[k]||=( {} );if(value===undefined)delete v[parts.at(-1)];else v[parts.at(-1)]=structuredClone(value);}
+function reviewEmpty(v){return v==null||v===''||(Array.isArray(v)&&v.length===0)||(typeof v==='object'&&Object.keys(v).length===0);}
+function reviewCompareHTML(a,b){return `<details><summary>展开查看原报告 / 新报告</summary><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px"><div><b>原报告</b><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;font:inherit">${esc(JSON.stringify(a,null,2)||'（空）')}</pre></div><div><b>新报告</b><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;font:inherit">${esc(JSON.stringify(b,null,2)||'（空）')}</pre></div></div></details>`;}
+let reviewMergeState=null;
+function reviewMergeDialog(){
+ const r=reviewCurrentSaved(),c=r?.reviewCandidates?.find(c=>c.id===window.__reviewCandidateView);if(!c)return;
+ const old=normalizeReviewV2(structuredClone(r.report)),fresh=normalizeReviewV2(structuredClone(c.report));
+ // Legacy question identifiers are kept stable within this merge session; matches require review.
+ reviewMergeState={id:r.id,candidateId:c.id,old,fresh,baseline:JSON.stringify(r.report)};
+ klOpenDialog('对比并合并到原报告',`<p>原报告不会立即改变。逐题可手动选择对应题目；未匹配题目默认为“跳过”。</p><label>合并方式 <select id="reviewMergeMode"><option value="selected">替换勾选模块 / 题目</option><option value="fill">仅补充勾选部分中的空缺</option><option value="all">全部替换报告正文</option></select></label><div style="max-height:55vh;overflow:auto">${reviewModules.map(([key,label,paths])=>`<section style="padding:12px 0;border-bottom:1px solid #ddd"><label><input style="width:auto" type="checkbox" data-review-module="${key}"> ${label}</label>${reviewCompareHTML(Object.fromEntries(paths.map(p=>[p,reviewGet(old,p)])),Object.fromEntries(paths.map(p=>[p,reviewGet(fresh,p)])))}</section>`).join('')}<h4>逐题分析与标准回答</h4>${fresh.questions.map((q,i)=>{const match=old.questions.findIndex(x=>x.id===q.id||x.q===q.q);return `<section style="padding:12px 0;border-bottom:1px solid #ddd"><b>${i+1}. ${esc(q.q||'')}</b><p><select id="reviewTarget${i}" style="max-width:100%"><option value="skip" ${match<0?'selected':''}>跳过此题</option><option value="add">添加为新问题</option>${old.questions.map((x,j)=>`<option value="${j}" ${j===match?'selected':''}>替换原第 ${j+1} 题：${esc(x.q||'')}</option>`).join('')}</select></p><label><input type="checkbox" style="width:auto" id="reviewAnalysis${i}"> 问题、原回答与逐题分析</label> <label><input type="checkbox" style="width:auto" id="reviewAnswer${i}"> 标准回答</label>${reviewCompareHTML(match<0?null:{question:old.questions[match],standard:reviewAnswer(old,old.questions[match])},{question:q,standard:reviewAnswer(fresh,q)})}</section>`;}).join('')}</div><div class="kl-dialog-actions"><button class="btn ghost" onclick="klCloseDialog()">取消</button><button class="btn" onclick="reviewPrepareMerge()">预览更新内容</button></div>`);
+}
+function reviewBuildMerged(state,mode,selected,choices){
+ const out=structuredClone(mode==='all'?state.fresh:state.old),changes=[];
+ if(mode==='all')changes.push('全部替换报告正文（空缺部分也将以新报告为准）');
+ else{
+  for(const [key,label,paths] of reviewModules){if(!selected.includes(key))continue;
+   if(key==='scores'&&mode==='fill'&&state.old.totalScore!=null)continue;
+   let changed=false;for(const p of paths){const val=reviewGet(state.fresh,p);if(mode==='fill'&&key!=='scores'&&(!reviewEmpty(reviewGet(out,p))||reviewEmpty(val)))continue;reviewSet(out,p,val);changed=true;}if(changed)changes.push((mode==='fill'?'补充：':'替换：')+label);
+  }
+  const taken=new Set();
+  choices.forEach(({index,target,analysis,answer})=>{
+   if(target==='skip'||(!analysis&&!answer))return;
+   if(target!=='add'&&taken.has(target))throw Error('不能将多个新问题合并到同一道原问题，请检查题目对应关系');taken.add(target);
+   const src=state.fresh.questions[index];let dst;
+   if(target==='add'){dst={id:syncUuid(),q:src.q};out.questions.push(dst);}else{dst=out.questions[Number(target)];if(!dst)throw Error('对应题目不存在');}
+   const oldAnswer=reviewAnswer(out,dst); // Capture before changing the question text.
+   if(analysis)for(const key of ['q','a','purpose','strength','weakness','analysis'])if(mode!=='fill'||reviewEmpty(dst[key]))dst[key]=src[key]||'';
+   if(oldAnswer){oldAnswer.questionId=dst.id;oldAnswer.q=dst.q;}
+   if(answer){const a=reviewAnswer(state.fresh,src);if(a?.a&&(mode!=='fill'||!oldAnswer?.a)){out.modelAnswers=out.modelAnswers.filter(x=>x!==oldAnswer&&x.questionId!==dst.id);out.modelAnswers.push({...structuredClone(a),questionId:dst.id,q:dst.q});}}
+   changes.push(`${target==='add'?'添加新问题':'更新原第 '+(Number(target)+1)+' 题'}：${src.q}（${[analysis?'分析':'',answer?'标准回答':''].filter(Boolean).join('、')}）`);
+  });
+ }
+ for(const key of ['jobId','role','company','knowledgeClass','sourceSessionId','raw'])if(state.old[key]!==undefined)out[key]=structuredClone(state.old[key]);
+ if(mode!=='all'&&state.fresh.interviewLanguage&&state.fresh.interviewLanguage!=='unknown')out.interviewLanguage=state.fresh.interviewLanguage;
+ normalizeReviewV2(out);return {out,changes};
+}
+function reviewPrepareMerge(){
+ const st=reviewMergeState;if(!st)return;
+ try{const mode=$('reviewMergeMode').value,selected=[...document.querySelectorAll('[data-review-module]:checked')].map(el=>el.dataset.reviewModule);
+ const choices=st.fresh.questions.map((q,i)=>({index:i,target:$('reviewTarget'+i).value,analysis:$('reviewAnalysis'+i).checked,answer:$('reviewAnswer'+i).checked}));
+ const result=reviewBuildMerged(st,mode,selected,choices);if(!result.changes.length){toast('请先选择需要更新的模块或题目');return;}st.pending=result.out;
+ klOpenDialog('确认本次更新',`<p>以下变更将写入原报告，更新前的版本会保留。</p><ul>${result.changes.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><p>${reviewMissing(result.out).length?'合并后仍待补全：'+esc(reviewMissing(result.out).join('、')):'合并后主要模块齐全。'}</p><button class="btn ghost" onclick="reviewMergeDialog()">返回选择</button> <button class="btn" onclick="reviewCommitMerge()">确认更新原报告</button>`);
+ }catch(e){toast(e.message);}
+}
+function reviewSyncHistory(r){
+ const h=reviewHistory.find(h=>String(h.id)===String(r.recordId));if(!h)return;const d=r.report;
+ h.overall=d.overall||'';h.overallScore=d.totalScore;h.questions=(d.questions||[]).map(q=>({q:q.q,a:q.a||'',strength:q.strength||'',weakness:q.weakness||''}));h.qasCount=h.questions.length;h.strengths=h.questions.map(q=>q.strength).filter(Boolean);h.suggestions=['professional','language','mindset'].flatMap(k=>d.suggestions?.[k]||[]);h.pendingWeak=h.questions.map(q=>q.weakness).filter(Boolean);h.updatedAt=Date.now();saveReviewHistoryLS();
+}
+function reviewCommitMerge(){
+ const st=reviewMergeState,r=savedReviewReports.find(r=>r.id===st?.id);if(!r||!st.pending)return;
+ if(JSON.stringify(r.report)!==st.baseline){toast('原报告已发生变化，请重新打开对比后合并');return;}
+ (r.reviewVersions ||= []).push({id:syncUuid(),createdAt:Date.now(),reason:'合并候选报告前',report:structuredClone(r.report)});
+ r.report=structuredClone(st.pending);r.updatedAt=Date.now();saveSavedReviewReportsLS();reviewSyncHistory(r);klCloseDialog();reviewMergeState=null;loadSavedReviewReport(r.id);renderSavedReviewReports();renderInsights();toast('已更新原报告，旧版本可恢复');
+}
+function reviewRestore(i){
+ const r=reviewCurrentSaved(),v=r?.reviewVersions?.[i];if(!v)return;if(!confirm('恢复这个历史版本？当前内容也会保留为一个版本。'))return;
+ const restored=structuredClone(v.report);r.reviewVersions.push({id:syncUuid(),createdAt:Date.now(),reason:'恢复旧版本前',report:structuredClone(r.report)});r.report=restored;r.updatedAt=Date.now();saveSavedReviewReportsLS();reviewSyncHistory(r);klCloseDialog();loadSavedReviewReport(r.id);renderSavedReviewReports();renderInsights();toast('已恢复历史版本');
+}
+
+function renderReviewOutBase(d, job){
   klEnsureReviewSource();
   const sum=d.summary||{};
   const flow=(d.flow||[]).map(s=>`<li>${esc(s)}</li>`).join('')||'<li class="ph">—</li>';
@@ -6863,7 +7016,7 @@ function renderReviewOut(d, job){
   const maMap={}; (d.modelAnswers||[]).forEach(m=>{ if(m.q) maMap[m.q]=m.a; });
   const maBlocks=qs.map((x,i)=>`
     <div class="qa"><div class="qa-top"><div class="qa-q">${i+1}. ${esc(x.q||'')}</div><button class="btn sm ghost" data-review-favorite="${i}" onclick="saveReviewToBank(${i})">📥 收藏本题</button></div>
-      <div class="ans-label">🎯 标准回答</div><div class="ans-body">${esc(maMap[x.q] || '(未生成标准回答)')}</div></div>`).join('')||'<div class="ph">—</div>';
+      <div class="ans-label">🎯 标准回答</div><div class="ans-body">${esc(reviewAnswer(d,x)?.a || '(待补全：标准回答缺失或尚未关联)')}</div></div>`).join('')||'<div class="ph">—</div>';
   const rq=(d.reverseQuestions||[]).map(x=>`<li>${esc(x)}</li>`).join('')||'<li class="ph">—</li>';
   // 纵向对比
   const cmpHtml=renderHistoryComparison(d);
@@ -7065,6 +7218,7 @@ function refreshReviewFavorites(){
   if(all){all.disabled=!remaining;all.textContent=!total?'暂无可收藏真题':!remaining?'✓ 已全部收藏':remaining<total?'📥 收藏剩余真题（'+remaining+'）':'📥 收藏全部真题';}
 }
 function saveReviewToBank(idx){
+  if(window.__reviewCandidateView){toast('请先合并到原报告，再收藏题目');return;}
   if(!reviewResult){toast('请先生成复盘报告');return;}
   klEnsureReviewSource();
   const jobId=reviewResult.jobId,job=jobId?jobs.find(j=>j.id==jobId):null;
@@ -7247,6 +7401,7 @@ function saveAddQuestion(){
 
 /* ---- 已收藏复盘报告 ---- */
 function saveCurrentReviewReport(automatic=false){
+  if(window.__reviewCandidateView){toast('候选版本已保存，请通过对比合并更新原报告');return;}
   if(!reviewResult){ toast('请先生成复盘报告'); return; }
   klEnsureReviewSource();
   if(savedReviewReports.some(r=>r.sourceSessionId===reviewResult.sourceSessionId)){if(!automatic)toast('该复盘报告已自动保存');return;}
@@ -7278,6 +7433,7 @@ function saveCurrentReviewReport(automatic=false){
 function renderSavedReviewReports(){klRender();}
 function loadSavedReviewReport(id){
   const r=savedReviewReports.find(x=>String(x.id)===String(id)); if(!r || !r.report){ toast('报告不存在'); return; }
+  window.__reviewCandidateView=null;
   reviewResult=JSON.parse(JSON.stringify(r.report));
   window.__klLoadedReportId=r.id;reviewResult.sourceSessionId=r.sourceSessionId||r.recordId||reviewResult.sourceSessionId||('saved-'+r.id);
   reviewResult.role=r.role||reviewResult.role||'';reviewResult.company=r.company||reviewResult.company||'';reviewResult.knowledgeClass=structuredClone(r.knowledgeClass||klAutoAssignment(reviewResult.role,reviewResult.company,r.name||''));
